@@ -1,7 +1,7 @@
 ---
 tags: []
-created: 2026-10-29
-updated: 2026-10-29
+created: 2026-11-02
+updated: 2026-11-02
 ---
 
 # 无线 BLE
@@ -23,12 +23,8 @@ updated: 2026-10-29
   跨网通信时 IP 地址通常不变，但每经过一个路由器，源/目的 MAC 地址会被重写。
   是否唯一：设计上 MAC 地址应全球唯一，但可以通过软件修改或伪造（MAC 地址欺骗）；手机连 Wi-Fi 时也常用随机 MAC 地址保护隐私。
 - **和 BLE 设备地址（BD_ADDR）的区别：**
-  上面是以太网 / Wi-Fi 的 MAC 地址。BLE 使用「蓝牙设备地址」（Device Address，俗称 BD_ADDR），同样是 48 位：
-  高 24 位为公司标识（类似 OUI，由 IEEE 分配），低 24 位为设备标识。
-  分为 Public（公共）和 Random（随机）两大类：
-  Public：公司标识由 IEEE 分配，设备地址出厂固化、永久不变；
-  Random：由设备自行生成，又分 Static（静态随机）与 Private（私有，含 Resolvable 可解析 / Non-resolvable 不可解析）。
-  用于隐私保护的主要是 Resolvable Private Address（RPA）：定时轮换，只有持有 IRK 的已配对设备才能解析识别。
+  上面是以太网 / Wi-Fi 的 MAC 地址。BLE 使用「蓝牙设备地址」（Device Address，俗称 BD_ADDR），同样是 48 位：高 24 位为公司标识（类似 OUI，由 IEEE 分配），低 24 位为设备标识。
+  地址分 Public / Random 两大类，Random 又分 Static 与 Private（Resolvable / Non-resolvable）；完整分类与各类型对比见下方「蓝牙地址」一节。
 ## 协议栈
 - **BLE 单模协议栈框图**
   自上而下：APP 应用 → Host 主机（GAP、GATT、ATT、SMP、L2CAP）→ HCI → Controller 控制器（LL 链路层、LE PHY 物理层）
@@ -38,6 +34,8 @@ updated: 2026-10-29
     Host Controller Interface（HCI，图中虚线为分界）；
     Controller 控制器（Link Layer 链路层、Physical Layer 物理层）
     ![[99-附件/无线BLE/7cp9djace1t3kt3vbn6t91bnoc.png]]
+  - **更详细的细节**
+    ![[99-附件/无线BLE/7ks8l1fu133vb9n2p8g8it3fgf.png]]
 - **控制器 Controller**
   协议栈由 Host（主机）和 Controller（控制器）两部分组成，HCI 是二者之间的接口。
   Controller 包含：
@@ -182,11 +180,24 @@ updated: 2026-10-29
     ![[99-附件/无线BLE/1oeq1r77maah4objqjiogdlqrh.png]]
   - **L2CAP**
     逻辑链路控制与适配协议：提供数据封装、复用与分段/重组；向上承载 ATT / SMP，向下通过 HCI ACL 与 Controller 交互
+    - **ble数据包格式**
+      （加密时 Payload 与 CRC 之间还有 4 B MIC）
+      ![[99-附件/无线BLE/1kqecutjlbg3fbsen6t6olvltv.png]]
+      - **L2CAP CID**
+        - Channel Identifier（信道标识符）：是一个本地名称，用于唯一标识设备上的一个逻辑信道端点。它的核心作用是实现协议复用：当多个上层协议（如ATT、SMP、RFCOMM）共享同一条底层数据链路时，L2CAP通过CID将接收到的数据包准确分发到对应的上层协议或应用。
+        - **L2CAP CID划分**
+          ![[99-附件/无线BLE/3kvkr852661h60i3o5rf6us9h5.png]]
+          - **L2CAP CID 示例**
+            ![[99-附件/无线BLE/5ql6021c5jnghpmnqpmcdi5j1t.png]]
+    - 连接态下，LL Data PDU（LLID=10/01，Length>0）承载 L2CAP 消息；LL Control PDU、Empty PDU 以及广播信道所有 PDU 都不经过 L2CAP。
   - **SMP**
     安全管理协议：负责配对、密钥分发与加密流程（LE Legacy Pairing / LE Secure Connections）
   - **ATT**
+    Attribute Protocol：属性协议
     - ATT 定义了一种称为属性（Attribute）的基本数据结构，以及基于服务器/客户端架构的数据访问方式。
       数据以属性的形式存储在服务器上，等待客户端访问。
+      直观解释：一张以句柄为行号、以 UUID 为类型、以权限为门禁、以值为内容的表，加上读/写/通知/发现这几类按句柄操作的基本 PDU。
+      手机的发现服务本质就是在读ATT行。
       - **属性这一数据结构一般由以下四部分构成：**
         句柄（Handle）
         类型（Type，UUID）
@@ -194,17 +205,64 @@ updated: 2026-10-29
         访问权限（Permissions）
         在协议栈实现中，属性一般放在称为属性表（Attribute Table）的结构体数组中管理。属性在表中的索引就是句柄，通常为 16 位无符号整型（0x0000 ~ 0xFFFF）。
         属性的类型由 UUID 表示，分为 16 位、32 位与 128 位三类。16 位 UUID 由蓝牙技术联盟（Bluetooth SIG）统一定义，可在其公开的 Assigned Numbers 文件中查询；32 位 UUID 同样属于 SIG 管理范围但较少使用；厂商自定义应使用 128 位 UUID。
+        - **Handle**
+          - 属性的“唯一地址”。它是一个16位的无符号整数，作为该属性在服务器ATT表中的索引或地址。客户端通过句柄来精确地引用和操作一个具体的属性，例如“读取句柄为0x0003的值”。句柄由GATT服务器分配，在设备上电期间保持不变
+        - **Type**
+          - 类型 (Type)：属性的“身份定义”。它通过一个UUID（通用唯一标识符） 来表示这个属性“是什么”。UUID决定了属性值的含义，告诉客户端这是一个“心率测量”特征、一个“服务声明”，还是一个“客户端特征配置描述符（CCCD）”等。由于句柄可能因设备而异，UUID是保证跨设备互操作性的关键。
+            - **UUID**
+              - **是什么？**
+                - 1、UUID 是用于标识 GATT 属性类型的全局唯一标识，作用类似键名。
+                  2、16 位短 UUID 是完整 128 位 UUID 的简写：0x2A00 → 00002A00-0000-1000-8000-00805F9B34FB
+                  3、官方查询位置：SIG Assigned Numbers 页面（GATT Services、GATT Characteristics、GATT Descriptors、GATT Appearance 四张分表）
+                  4、本地查询位置：NimBLE 的 services/*/include，例如 ble_svc_gap.h:34-36
+                  5、自定义特征不能占用 16 位编号，必须使用自己生成的 128 位 UUID
+              - **核心层级**
+                - 属性 attribute = (handle, type = UUID, value)
+                                   ↑门牌号   ↑键(类型)      ↑值
+                  - **handle 说明“在哪个位置”（唯一，用来寻址）**
+                  - UUID 说明“这是什么属性”（同一个 UUID 可以出现多处）
+                  - **value 是实际数据**
+                - eg：Service 声明        0x2800  value={0x1800}
+                   └─ Characteristic 声明  0x2803  value={权限, value_handle, UUID=0x2A00}
+                       └─ Characteristic 值  0x2A00  value="NimBLE_Beacon"
+                           └─ Descriptor      0x2902 / 0x2901 …
+        - **Value**
+          - 属性的“实际数据”。这是属性所承载的真正有效载荷（Payload）。它的具体格式和含义由属性的类型（UUID） 决定。例如，一个心率测量特征的值可能是一个包含心率数值的字节数组。
+        - **Permissions**
+          - 权限 (Permission)：属性的“访问控制”。它规定了一个GATT客户端对该属性的访问权限，例如：是否可读、是否可写、是否要求加密链路才能访问等。这由服务器端的协议栈强制执行，保护数据不被未授权访问。
+      - **ATT PDU**
+        - **ATT PDU通用结构**
+          ![[99-附件/无线BLE/5drd4aebf9sc6p9g5djic9ebg2.png]]
+          - Opcode 是一个 1 字节的数值，它首先将 ATT PDU 划分成了几个大的操作类别：
+            Request（请求）：Client → Server，期望得到一个 Response。
+            Response（响应）：Server → Client，对 Request 的回复。
+            Command（命令）：Client → Server，不期望任何响应。
+            Notification（通知）：Server → Client，不期望任何确认，属于不可靠传输。
+            Indication（指示）：Server → Client，期望得到一个 Confirmation（确认），因此是可靠传输。
   - **GATT**
+    Generic Attribute Profile：通用属性配置文件
     管的是连上后怎么读写数据
     - **GATT 在 ATT 的基础上，定义了以下概念：**
       规范（Profile）
       服务（Service）
       特征（Characteristic）
       描述符（Descriptor）
+      除了Profile处于更高一级的抽象外，Service、Characteristic、Descriptor都属于ATT属性(Handle + Type(UUID) + Value + Permissions)
       - 服务、特征和描述符都是以属性为基本数据结构的复合结构。一个特征通常由两个以上属性描述，包括：
         特征声明属性（Characteristic Declaration Attribute）
         特征值属性（Characteristic Value Attribute）
         以及可选的描述符（如 CCCD 0x2902）
+        - CCCD(Client Characteristic Configuration Descriptor)
+          客户端特征配置描述符
+          - CCCD 是 GATT 层的一个特殊“描述符（Descriptor）。它的固定 UUID 是 0x2902，作用是让 GATT 客户端（Client）能够远程控制服务器（Server）是否要主动向自己推送某个特征的数据。
+          - **核心作用：一个由客户端控制的“推送开关”**
+            ATT 层本身没有“订阅”的概念。服务器何时能主动发送 Notification（通知） 或 Indication（指示），完全取决于客户端是否事先写入 CCCD 进行了“授权”。
+            - **没有写入或写入 0x0000：服务器不会主动推送该特征的值。**
+              客户端写入启用值后：服务器才会在数据变化时，主动向客户端发送通知或指示。
+          - **CCCD值含义**
+            ![[99-附件/无线BLE/1f4f451sfc984t615a8eat931j.png]]
+            - **Notification和Indication区别：**
+              Notification不需要客户端回复确认，效率高但可靠性略低；Indication需要客户端在 ATT 层回复确认，可靠性更高，但交互开销更大。
     - **GATT 中的层次关系**
       ![[99-附件/无线BLE/2m6pinbm8d2utu3673l7kkh80q.png]]
       - 一个 Profile 就像一份产品说明书，包含多个 Service（功能模块，如“心率监测”）；每个 Service 又包含多个 Characteristic（具体数据点，如“心率值”）；每个 Characteristic 可通过 Descriptor 做额外配置（如“开启心率数据推送”）。所有这些最终都以 Attribute 的形式存储，并通过唯一的 UUID 标识。
@@ -232,23 +290,13 @@ updated: 2026-10-29
       进入连接后：原广播者转变为外围设备（Peripheral，旧称从设备 Slave），原扫描者/连接发起者转变为中央设备（Central，旧称主设备 Master）。
     - **GAP 角色转换**
       ![[99-附件/无线BLE/1e8beg1jn68aop7eg5gmrm4sbv.png]]
-## UUID
-- **是什么？**
-  - 1、UUID 是用于标识 GATT 属性类型的全局唯一标识，作用类似键名。
-    2、16 位短 UUID 是完整 128 位 UUID 的简写：0x2A00 → 00002A00-0000-1000-8000-00805F9B34FB
-    3、官方查询位置：SIG Assigned Numbers 页面（GATT Services、GATT Characteristics、GATT Descriptors、GATT Appearance 四张分表）
-    4、本地查询位置：NimBLE 的 services/*/include，例如 ble_svc_gap.h:34-36
-    5、自定义特征不能占用 16 位编号，必须使用自己生成的 128 位 UUID
-- **核心层级**
-  - 属性 attribute = (handle, type = UUID, value)
-                     ↑门牌号   ↑键(类型)      ↑值
-    - **handle 说明“在哪个位置”（唯一，用来寻址）**
-    - UUID 说明“这是什么属性”（同一个 UUID 可以出现多处）
-    - **value 是实际数据**
-  - eg：Service 声明        0x2800  value={0x1800}
-     └─ Characteristic 声明  0x2803  value={权限, value_handle, UUID=0x2A00}
-         └─ Characteristic 值  0x2A00  value="NimBLE_Beacon"
-             └─ Descriptor      0x2902 / 0x2901 …
+- BLE 数据发送链路（Host → Controller → 空口）
+  - ① Host 层：处理 GATT / ATT / GAP 等上层数据
+  - ② L2CAP 封装：L2CAP PDU = L2CAP LEN + L2CAP CID + Information Payload
+  - ③ 经 HCI：封装为 HCI ACL Data Packet，传给 Controller 的 LL 层
+  - ④ LL 成帧：上层数据（L2CAP PDU 或其分段）作为 payload，加 LL Header 组成 LL PDU
+  - ⑤ 空中包：Preamble + Access Address + LL PDU（LL Header + LL Payload）+ [MIC] + CRC（MIC 仅加密时存在）
+  - **⑥ PHY：负责射频发送**
 ## 蓝牙地址
 - **蓝牙设备地址分类**
   Public（公共）与 Random（随机）；
@@ -261,8 +309,19 @@ updated: 2026-10-29
   Resolvable（RPA）：定时轮换，靠 IRK 识别，主流隐私方案
   Non-resolvable：定时轮换，无密钥可识别，完全匿名
   ![[99-附件/无线BLE/1cshikk0dv2d3v79m2g3n90d8o.png]]
-## BLE链路层数据包组成
-- **1. 包结构总览（两类信道通用）**
+## BLE 空口数据包格式（链路层 PDU）
+- **ble包格式图片**
+  - **总体包格式**
+    （图中“Protected by CRC”只覆盖 PDU，不含 CRC 自身）
+    ![[99-附件/无线BLE/7ene0gvqeadauugqc45gnlb027.png]]
+  - **总体包格式展开**
+    ![[99-附件/无线BLE/0rtqbq6te2gbcp7gnc0odm5e0l.png]]
+  - **ble广播包格式**
+    ![[99-附件/无线BLE/1r85mccqa8st6cflq5q5ms6umr.png]]
+  - **ble数据包格式**
+    （加密时 Payload 与 CRC 之间还有 4 B MIC）
+    ![[99-附件/无线BLE/41hbudoepkjr5nvk5ckicr6c8a.png]]
+- **1. 广播包 vs 数据包：整体对比**
   - **完整格式：**
     前导码 Preamble → 访问地址 Access Address → PDU（Header + Payload）→ [MIC] → CRC
     各段长度：
@@ -271,38 +330,64 @@ updated: 2026-10-29
     PDU 头 2 B + 载荷 0~251 B
     MIC 4 B（仅加密连接存在）
     CRC 3 B
-  - 广播包示例（ADV_IND，未加密，AdvData 31 B）：
-    1 + 4 + 2 + (6 + 31) + 3 = 47 B
-  - **两类信道的差异：**
-    AA：广播信道固定 0x8E89BED6；数据信道由 CONNECT_IND 分配随机 32 位
-    PDU 头：广播用 4 bit PDU Type；数据用 LLID / SN / NESN / MD / CP
-    Payload：广播是 AdvA + 广播数据；数据是 L2CAP 分片或 LL 控制命令
+  - **相同点（骨架完全一致）**
+    - 结构顺序：前导码 → 访问地址 → PDU（2 B 头 + 载荷）→ [MIC] → CRC
+    - 前导码、访问地址、CRC 长度相同；所有字段均为 LSB 先发（最低位先发、低字节先发）
+    - 加密时都有 4 B MIC，位于 Payload 之后、CRC 之前；Length 字段都包含 MIC
+    - CRC 都覆盖 Header + Payload（加密时含 MIC），都不含前导码和访问地址
+  - **不同点（逐字段对照）**
+    - 访问地址 AA：广播固定 0x8E89BED6；数据由 CONNECT_IND 随机分配 32 位，主从各自保存
+    - PDU 头：广播 = 4 bit PDU Type + RFU/ChSel/TxAdd/RxAdd；数据 = LLID/SN/NESN/MD/CP
+    - Payload 内容：广播 = AdvA + AdvData（广播数据）；数据 = L2CAP 分片 或 LL 控制命令
+    - Payload 上限：传统广播 ≤ 37 B（AdvA 6 + AdvData 31）；数据 ≤ 27 B，DLE 后 ≤ 251 B
+    - CRC 初值：广播固定 0x555555；数据由 CONNECT_IND 的 CRCInit 字段指定（3 字节随机值）
+    - 信道：传统广播只能在 37/38/39 三个广播信道；数据跑在 0~36 数据信道并按信道图跳频
+  - **完整长度对照（LE 1M，1 B 前导码，未加密）**
+    - 广播包示例（ADV_IND，未加密，AdvData 31 B）：
+      1 + 4 + 2 + (6 + 31) + 3 = 47 B
+    - 数据包 LL Data（DLE 前，Payload 27 B）：1 + 4 + 2 + 27 + 3 = 37 B
+    - 数据包 LL Data（DLE 后，Payload 251 B）：1 + 4 + 2 + 251 + 3 = 261 B
+    - 数据包 LL Control（Payload ≤ 27 B）：1 + 4 + 2 + 27 + 3 = 37 B
+  - **长度边界（易混）：**
+    传统广播 PDU payload 最大 37 B（AdvA 6 + AdvData 31）
+    数据 PDU payload 传统最大 27 B，DLE 后最大 251 B
+    MIC 4 B 计入 Length 字段，CRC 不计入
+- **2. 公共字段（广播包、数据包都一样）**
+  - **前导码 Preamble**
+    - 作用：让接收机完成位同步和 AGC 收敛，确定从哪一位开始采样
+    - 规则：根据Access Address第一个Bit，有两种取值情况：0x55或者0xAA（纯PHY层行为）
+      ![[99-附件/无线BLE/0u1glb463fl4ah7o59qb73v4n3.png]]
+    - **LE 1M：1 字节，交替比特**
+      AA 最低位 = 1 → 01010101（0x55）
+      AA 最低位 = 0 → 10101010（0xAA）
+      广播 AA 0x8E89BED6 的最低位为 0，所以广播包前导码是 0xAA
+    - **LE 2M：2 字节（16 bit 交替）**
+      第 1 字节规则同 LE 1M，第 2 字节重复同一模式：0x55 55 或 0xAA AA
+    - LE Coded：10 字节 = 80 symbol（80 µs）
+      固定模式 00111100（0x3C）重复 10 次
+      前导码本身不做 FEC 编码，因此三种 PHY 都能先靠它检测到包
+    - 注意：前导码不属于 PDU，不参与 CRC；接收端只拿它做同步和增益调整
+  - **访问地址 Access Address（4 Byte）**
+    - 作用：区分“这个包是不是发给我的”；接收机用它做相关检测，不匹配直接丢弃
+    - 广播信道：广播包只能在广播信道（channel）上传输，即只能在37/38/39信道上传输。广播包发送给附近所有的observer（扫描者）
+      数据信道：数据包Access Address为一个32bit的随机值，由Initiator生成。数据包，其实是数据信道上的空中包的简称，数据包只在数据信道上传输，即除37/38/39之外的其余37信道（BLE总共占用40个信道）。每建立一次连接，重新生成一次Access address。数据包是给连接通信使用的，即用于master和slave之间通信的
+      接收机在数据信道上用本地保存的 AA 做相关检测，不匹配直接丢弃 —— 这是 BLE 在 2.4G 拥挤频段里能共存的基础。
+    - 广播 AA 在包中的位置：紧接前导码之后，4 字节按 LSB 先发（0x8E89BED6 在空中先出现 0xD6）
+  - **MIC（消息完整性校验，仅加密时存在）**
+    - 4 字节，由 AES-CCM 计算，位于 Payload 之后、CRC 之前
+    - Length 字段包含 MIC：加密后实际可承载的业务数据减少 4 字节（27 → 23，251 → 247）
+    - 接收端 MIC 校验失败 → 丢弃该包，不回复 ACK，由发送端重传
+  - **CRC（循环冗余校验，3 Byte）**
+    - 24 位校验，多项式：x^24 + x^10 + x^9 + x^6 + x^4 + x^3 + x + 1（实现值 0x00065B）
+    - **初值（CRCInit）：**
+      广播信道固定 0x555555
+      数据信道由 CONNECT_IND 的 CRCInit 字段指定（3 字节随机值）
+    - 覆盖范围：PDU 的 Header + Payload（加密时包含 MIC）；不含前导码和访问地址
+    - 发送顺序 LSB 先行；接收端 CRC 校验失败 → 丢包、不 ACK，发送端在后续连接事件重传
   - **位序与字节序：**
     所有字段均 LSB 先发（最低位先发、低字节先发）
     空中顺序 = Preamble → AA → Header → Payload → [MIC] → CRC
-  - **长度边界：**
-    广播 PDU payload 最大 37 B（AdvA 6 + AdvData 31）
-    数据 PDU payload 传统最大 27 B，DLE 后最大 251 B
-    MIC 4 B 计入 Length 字段，CRC 不计入
-- **2. 前导码 Preamble**
-  - 作用：让接收机完成位同步和 AGC 收敛，确定从哪一位开始采样
-  - **LE 1M：1 字节，交替比特**
-    AA 最低位 = 1 → 01010101（0x55）
-    AA 最低位 = 0 → 10101010（0xAA）
-    广播 AA 0x8E89BED6 的最低位为 0，所以广播包前导码是 0xAA
-  - **LE 2M：2 字节（16 bit 交替）**
-    第 1 字节规则同 LE 1M，第 2 字节重复同一模式：0x55 55 或 0xAA AA
-  - LE Coded：10 字节 = 80 symbol（80 µs）
-    固定模式 00111100（0x3C）重复 10 次
-    前导码本身不做 FEC 编码，因此三种 PHY 都能先靠它检测到包
-  - 注意：前导码不属于 PDU，不参与 CRC；接收端只拿它做同步和增益调整
-- **3. 访问地址 Access Address（4 Byte）**
-  - 作用：区分“这个包是不是发给我的”；接收机用它做相关检测，不匹配直接丢弃
-  - 广播信道：固定 0x8E89BED6，所有设备都用它，所以任何 BLE 设备都能收到广播包。
-    数据信道：连接建立时由 CONNECT_IND 分配一个随机 32 位值，主从双方各自保存。规范对它有约束（不能等于广播地址、不能有超过 24 个连续相同位、与 AA 最多 6 个比特不同等），目的是降低误同步概率。
-    接收机在数据信道上用本地保存的 AA 做相关检测，不匹配直接丢弃 —— 这是 BLE 在 2.4G 拥挤频段里能共存的基础。
-  - 广播 AA 在包中的位置：紧接前导码之后，4 字节按 LSB 先发（0x8E89BED6 在空中先出现 0xD6）
-- **4. 广播信道 PDU**
+- **3. 广播信道 PDU（广播包特有）**
   - 作用：承载广播信息；由 2 字节头 + 载荷组成，头里的字段决定这个包是什么、多长、怎么应答
   - **广播 PDU 头（2 Byte）**
     字节 0（按 bit 编号）：
@@ -377,8 +462,8 @@ updated: 2026-10-29
         ![[99-附件/无线BLE/0pft5vobqd1ehj8nu01gm0d7fv.png]]
       - **AD长度示例**
         ![[99-附件/无线BLE/2dma8odqqtlpbd72hlelr2kacj.png]]
-- **5. 数据信道 PDU**
-  - **三类 PDU：**
+- **4. 数据信道 PDU（数据包特有）**
+  - **三类 PDU（先看 LLID）：**
     LL Data PDU：LLID = 10（起始/完整）或 01（续段），承载 L2CAP 数据
     LL Control PDU：LLID = 11，承载链路层控制流程
     空包：LLID = 01 且 Length = 0，仅用于确认（ACK），没有载荷
@@ -392,6 +477,20 @@ updated: 2026-10-29
     bit 6~7  RFU：保留，填 0
     字节 1：
     bit 0~7  Length：Payload 长度（加密时包含 4 字节 MIC）
+- 5. LL Data PDU vs LL Control PDU：对比
+  - **相同点**
+    - 都使用同一套 2 B 数据 PDU 头（LLID / NESN / SN / MD / CP / RFU）
+    - 都在连接态、数据信道上传输，都受 SN/NESN 确认与重传机制管理
+    - 都有 3 B CRC；加密时都有 4 B MIC，且 Length 包含 MIC
+  - **不同点（逐项对照）**
+    - LLID：LL Data = 10（起始/完整）或 01（续段）；LL Control = 11
+    - 载荷起点：LL Data 直接放 L2CAP 分片；LL Control = Opcode（1 B）+ CtrData（0~26 B）
+    - 用途：LL Data 承载应用数据（经 L2CAP）；LL Control 承载链路层控制流程
+    - 长度：LL Data 传统 ≤ 27 B、DLE 后 ≤ 251 B；LL Control Length ≤ 27 B
+    - 加密后有效数据：LL Data 减 4 B（27→23，251→247）；LL Control 同样要扣 MIC
+  - **一眼区分**
+    - 看头里的 LLID：10/01 → LL Data（01 且 Length=0 为 Empty PDU）；11 → LL Control
+    - LL Control 的 Payload 第 1 字节是 Opcode，后有 CtrData；LL Data 没有 Opcode
   - **LL Data PDU：**
     Header（2 B）+ Payload（0~251 B）+ [MIC 4 B] + CRC（3 B）
     Length 上限：
@@ -401,26 +500,20 @@ updated: 2026-10-29
     Header（2 B，LLID = 11）+ Opcode（1 B）+ CtrData（0~26 B）
     Length 最大 27 B
     Opcode 对应 LL_CONNECTION_UPDATE_IND、LL_ENC_REQ、LL_FEATURE_REQ 等（见 LL 链路层第 6 项）
+    - **Link layer支持如下control PDU**
+      （图中 0x04 应为 LL_ENC_RSP，原图笔误）
+      ![[99-附件/无线BLE/7e07fvams6hu10jmevd50jb3ng.png]]
   - **SN / NESN / MD 的作用：**
     SN 每发一个新包翻转一次；NESN 表示期望对方下一个包的 SN，收包正确时维持，失败时翻转以请求重传
     MD = 1 表示本设备还有数据要发，避免连接事件被提前结束
-- **6. MIC（消息完整性校验，仅加密时存在）**
-  - 4 字节，由 AES-CCM 计算，位于 Payload 之后、CRC 之前
-  - Length 字段包含 MIC：加密后实际可承载的业务数据减少 4 字节（27 → 23，251 → 247）
-  - 接收端 MIC 校验失败 → 丢弃该包，不回复 ACK，由发送端重传
-- **7. CRC（循环冗余校验，3 Byte）**
-  - 24 位校验，多项式：x^24 + x^10 + x^9 + x^6 + x^4 + x^3 + x + 1（实现值 0x00065B）
-  - **初值（CRCInit）：**
-    广播信道固定 0x555555
-    数据信道由 CONNECT_IND 的 CRCInit 字段指定（3 字节随机值）
-  - 覆盖范围：PDU 的 Header + Payload（加密时包含 MIC）；不含前导码和访问地址
-  - 发送顺序 LSB 先行；接收端 CRC 校验失败 → 丢包、不 ACK，发送端在后续连接事件重传
-- **8. 速记与易错点**
+- **速记与易错点**
   - 顺序：前导码 → 访问地址 → PDU（头 + 载荷）→ [MIC] → CRC
   - Length 只表示 Payload：不含 2 字节头，不含 CRC；加密时含 4 字节 MIC
-  - 广播 Payload 最大 37 B（AdvA 6 + AdvData 31），不是 31 B；31 B 只是 AdvData 的上限
+  - 传统广播 Payload 最大 37 B（AdvA 6 + AdvData 31），不是 31 B；31 B 只是 AdvData 的上限
   - 前导码长度随 PHY 变化：LE 1M = 1 B，LE 2M = 2 B，LE Coded = 10 B
   - MIC 在 Payload 之后、CRC 之前，CRC 覆盖到 MIC
+  - 看 PDU 头就能分信道：广播包看 4 bit PDU Type；数据包看 2 bit LLID
+  - LL Data 的 LLID = 10（起始/完整）或 01（续段）；LL Control 的 LLID = 11
 ## 几种连接拓扑图
 - **广播拓扑示例**
   一个设备 P 充当 Broadcaster 向外广播，多个设备 C 充当 Observer 接收，双方不建立连接
