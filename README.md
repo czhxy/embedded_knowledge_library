@@ -27,6 +27,7 @@ embedded_knowledge_library/
 ├─ 07-工具链与开发环境/       Git、开源嵌入式开发环境
 ├─ 08-电机控制与算法/         FOC
 ├─ 09-面试与项目/             面经、面试项目、实习总结
+├─ 10-深度学习/               卷积神经网络、Transformer
 ├─ xmind导图/                 XMind 源文件 + 转换工具（大体积 PDF/ZIP/DOC 不入库）
 ├─ 99-附件/                   全局图片附件（Obsidian 自动归集）
 ├─ 99-归档/                   处理完的 Inbox 按月归档

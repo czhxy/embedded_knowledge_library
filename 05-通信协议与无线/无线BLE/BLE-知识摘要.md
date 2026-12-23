@@ -1,7 +1,7 @@
 ---
 tags: []
 created: 2026-11-02
-updated: 2026-11-02
+updated: 2026-12-23
 ---
 
 # 无线 BLE
@@ -178,7 +178,7 @@ updated: 2026-11-02
   5）GAP（Generic Access Profile）：通用访问规范
   - BLE Host 主机包含的层：L2CAP 数据封装、SMP 安全管理、ATT 属性协议、GATT 通用属性规范、GAP 通用访问规范
     ![[99-附件/无线BLE/1oeq1r77maah4objqjiogdlqrh.png]]
-  - **L2CAP**
+  - L2CAP（Logical Link Control and Adaptation Protocol）
     逻辑链路控制与适配协议：提供数据封装、复用与分段/重组；向上承载 ATT / SMP，向下通过 HCI ACL 与 Controller 交互
     - **ble数据包格式**
       （加密时 Payload 与 CRC 之间还有 4 B MIC）
@@ -190,7 +190,7 @@ updated: 2026-11-02
           - **L2CAP CID 示例**
             ![[99-附件/无线BLE/5ql6021c5jnghpmnqpmcdi5j1t.png]]
     - 连接态下，LL Data PDU（LLID=10/01，Length>0）承载 L2CAP 消息；LL Control PDU、Empty PDU 以及广播信道所有 PDU 都不经过 L2CAP。
-  - **SMP**
+  - **SMP（Security Manager Protocol）**
     安全管理协议：负责配对、密钥分发与加密流程（LE Legacy Pairing / LE Secure Connections）
   - **ATT**
     Attribute Protocol：属性协议
@@ -230,7 +230,8 @@ updated: 2026-11-02
           - 属性的“实际数据”。这是属性所承载的真正有效载荷（Payload）。它的具体格式和含义由属性的类型（UUID） 决定。例如，一个心率测量特征的值可能是一个包含心率数值的字节数组。
         - **Permissions**
           - 权限 (Permission)：属性的“访问控制”。它规定了一个GATT客户端对该属性的访问权限，例如：是否可读、是否可写、是否要求加密链路才能访问等。这由服务器端的协议栈强制执行，保护数据不被未授权访问。
-      - **ATT PDU**
+      - **ATT PDU：**
+        是ATT层在客户端与服务器之间交换的消息报文。它的结构由操作驱动，而非数据本身。
         - **ATT PDU通用结构**
           ![[99-附件/无线BLE/5drd4aebf9sc6p9g5djic9ebg2.png]]
           - Opcode 是一个 1 字节的数值，它首先将 ATT PDU 划分成了几个大的操作类别：
@@ -239,6 +240,9 @@ updated: 2026-11-02
             Command（命令）：Client → Server，不期望任何响应。
             Notification（通知）：Server → Client，不期望任何确认，属于不可靠传输。
             Indication（指示）：Server → Client，期望得到一个 Confirmation（确认），因此是可靠传输。
+            ![[99-附件/无线BLE/6e6glfsmcgpl1kmsjkhpgidh61.png]]
+        - **与ATT属性的区别与联系**
+          ![[99-附件/无线BLE/4a0m9k77gqd412q68vg8u1276i.png]]
   - **GATT**
     Generic Attribute Profile：通用属性配置文件
     管的是连上后怎么读写数据
@@ -266,7 +270,8 @@ updated: 2026-11-02
     - **GATT 中的层次关系**
       ![[99-附件/无线BLE/2m6pinbm8d2utu3673l7kkh80q.png]]
       - 一个 Profile 就像一份产品说明书，包含多个 Service（功能模块，如“心率监测”）；每个 Service 又包含多个 Characteristic（具体数据点，如“心率值”）；每个 Characteristic 可通过 Descriptor 做额外配置（如“开启心率数据推送”）。所有这些最终都以 Attribute 的形式存储，并通过唯一的 UUID 标识。
-  - **GAP 层：定义设备的连接行为**
+  - **GAP （Generic Access Profile）**
+    定义设备的连接行为
     管的是设备如何连接上
     - GAP 全称通用访问规范（Generic Access Profile），定义了低功耗蓝牙设备之间的连接行为以及设备在连接中所扮演的角色。
       GAP 定义了 4 种角色（见下一节点）。设备在不同阶段的状态/模式：
@@ -309,7 +314,7 @@ updated: 2026-11-02
   Resolvable（RPA）：定时轮换，靠 IRK 识别，主流隐私方案
   Non-resolvable：定时轮换，无密钥可识别，完全匿名
   ![[99-附件/无线BLE/1cshikk0dv2d3v79m2g3n90d8o.png]]
-## BLE 空口数据包格式（链路层 PDU）
+## BLE 空口包格式（链路层 PDU）
 - **ble包格式图片**
   - **总体包格式**
     （图中“Protected by CRC”只覆盖 PDU，不含 CRC 自身）

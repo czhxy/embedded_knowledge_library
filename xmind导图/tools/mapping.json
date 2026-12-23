@@ -28,5 +28,8 @@
   { "source": "xmind导图/通信协议/物联网常用通信协议.xmind", "md": "05-通信协议与无线/物联网通信/物联网常用通信协议.md", "imgDir": "99-附件/物联网通信协议", "title": "物联网常用通信协议" },
   { "source": "xmind导图/银河通用机器人面经.xmind", "md": "09-面试与项目/面经/银河通用机器人面经.md", "imgDir": "99-附件/银河通用面经", "title": "银河通用机器人面经" },
   { "source": "xmind导图/中断.xmind", "md": "03-单片机与MCU/中断与时钟/中断.md", "imgDir": "99-附件/中断", "title": "中断" },
-  { "source": "xmind导图/卓驭面经.xmind", "md": "09-面试与项目/面经/卓驭面经.md", "imgDir": "99-附件/卓驭面经", "title": "卓驭面经" }
+  { "source": "xmind导图/卓驭面经.xmind", "md": "09-面试与项目/面经/卓驭面经.md", "imgDir": "99-附件/卓驭面经", "title": "卓驭面经" },
+  { "source": "xmind导图/Hardware/buck_boost_ldo/buck_boost_ldo.xmind", "md": "02-体系结构与数字电路/电源与电路/电源输入与稳压电路.md", "imgDir": "99-附件/电源输入与稳压电路", "title": "电源输入与稳压电路" },
+  { "source": "xmind导图/卷积神经网络/卷积神经网络.xmind", "md": "10-深度学习/卷积神经网络.md", "imgDir": "99-附件/卷积神经网络", "title": "卷积神经网络" },
+  { "source": "xmind导图/卷积神经网络/transformer.xmind", "md": "10-深度学习/Transformer.md", "imgDir": "99-附件/Transformer", "title": "Transformer" }
 ]
